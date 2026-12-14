@@ -1,0 +1,974 @@
+/* Výdavky — pokojný nástroj: teplé neutrálne plochy, jeden oranžový akcent, veľké číslo v lište. */
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #f2eee8;
+  --surface: #fffcf7;
+  --sunk: #e9e3db;
+  --line: #e0d9cf;
+  --press: rgb(42 35 30 / 0.06);
+  --text: #2a231e;
+  --muted: #6b6158;
+  --accent: #d9622b;
+  --on-accent: #ffffff;
+  --accent-soft: #fbe4d6;
+  --accent-ink: #a4441a;
+  --paid: #2f7a4a;
+  --danger: #b3261e;
+  --inverse: #2a231e;
+  --on-inverse: #fbf7f2;
+  --inverse-accent: #f6a672;
+  --scrim: rgb(30 22 16 / 0.42);
+  --bar-shadow: 0 -1px 0 var(--line), 0 -10px 28px rgb(42 35 30 / 0.07);
+
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --pay-width: 6.5rem;
+  --pad: 16px;
+  --fast: 140ms;
+  --slide: 180ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1a17;
+    --surface: #2a2420;
+    --sunk: #332c27;
+    --line: #3d352f;
+    --press: rgb(255 245 235 / 0.06);
+    --text: #f3ede6;
+    --muted: #b4a99f;
+    --accent: #f08a4b;
+    --on-accent: #1e1a17;
+    --accent-soft: #46291a;
+    --accent-ink: #f6a672;
+    --paid: #7cc795;
+    --danger: #f2867e;
+    --inverse: #f3ede6;
+    --on-inverse: #2a231e;
+    --inverse-accent: #a4441a;
+    --scrim: rgb(0 0 0 / 0.55);
+    --bar-shadow: 0 -1px 0 var(--line), 0 -10px 28px rgb(0 0 0 / 0.35);
+  }
+}
+
+/* Základ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+}
+
+body {
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  margin: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+[data-cents],
+.summary-detail,
+.item-status {
+  font-variant-numeric: tabular-nums;
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color var(--fast);
+}
+
+.icon-button:active:not(:disabled) {
+  background: var(--press);
+}
+
+.icon-button:disabled {
+  opacity: 0.3;
+}
+
+/* Kostra: appka vypĺňa viditeľnú výšku, roluje sa iba zoznam (alebo formulár).
+   --vv-height a --vv-top nastavuje viewport.ts podľa visualViewport, aby lišta ostala nad klávesnicou. */
+
+.app {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
+  max-width: 520px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Hlavička: mesiac v strede, menu vpravo. Na úzkom displeji sa mesiac posunie mierne doľava. */
+
+.header {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 6px 8px 2px;
+}
+
+.month-nav {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.menu-open {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.menu-open .icon {
+  stroke-width: 3.2;
+}
+
+.month-label {
+  min-width: 10em;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+/* Pri 19 px a 10em je hlavička širšia ako 320 px a menu sa oreže. */
+@media (max-width: 359px) {
+  .month-label {
+    min-width: 9em;
+    font-size: 17px;
+  }
+}
+
+/* Upozornenia */
+
+.banners {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 6px var(--pad) 8px;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 2px 2px 2px 14px;
+  border-radius: 14px;
+  background: var(--sunk);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.banner-text {
+  flex: 1;
+  margin: 0;
+  padding: 10px 0;
+}
+
+.banner-action {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-ink);
+  font-weight: 650;
+  transition: background-color var(--fast);
+}
+
+.banner-action:active {
+  background: var(--press);
+}
+
+.banner-dismiss {
+  color: var(--muted);
+}
+
+.banner-dismiss .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Zoznam */
+
+/* Základ 0: zoznam dostane iba miesto, ktoré ostane po formulári a lište. */
+.list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.items {
+  margin: 0;
+  padding: 0 0 12px;
+  list-style: none;
+}
+
+.item {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+
+.item-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(var(--pay-width), auto);
+  grid-template-rows: auto minmax(44px, auto);
+  column-gap: 12px;
+  row-gap: 4px;
+  width: 100%;
+  padding: 14px var(--pad);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--fast);
+}
+
+.item-open:active:not(:disabled) {
+  background: var(--press);
+}
+
+.item-open:disabled {
+  grid-template-rows: auto auto;
+}
+
+.item-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.item-amount {
+  justify-self: end;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.item-meta {
+  grid-column: 1;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.item-progress {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.dot.is-paid {
+  background: var(--paid);
+  box-shadow: none;
+}
+
+.item-template-mark {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.item-pay {
+  position: absolute;
+  right: var(--pad);
+  bottom: 14px;
+  width: var(--pay-width);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 650;
+  transition: background-color var(--fast), transform var(--fast);
+}
+
+.item-pay:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.item-pay:disabled {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Zaplatený riadok je tlmený, nie prečiarknutý. */
+.item[data-fully-paid='true'] :is(.item-name, .item-amount) {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.item[data-fully-paid='true'] .item-status {
+  color: var(--paid);
+}
+
+.empty-state {
+  max-width: 22em;
+  margin: 0 auto;
+  padding: 56px 32px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Formulár: nízky, aby sa na telefóne s výškou 667 px zmestil nad klávesnicu spolu s hlavičkou
+   a lištou (okolo 350 px). Keď sa nezmestí, roluje sa on, lišta ostáva. */
+
+.editor {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  /* Bočný okraj 12 px: sedem dní sa zmestí ako ciele 44 px aj na šírke 360 px. */
+  padding: 8px 12px 4px;
+  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+  box-shadow: var(--bar-shadow);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  cursor: text;
+  transition: border-color var(--fast), box-shadow var(--fast);
+}
+
+.field:focus-within {
+  border-color: var(--accent-ink);
+}
+
+.field:has(> [aria-invalid='true']) {
+  border-color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+
+.field-label {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.field-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 17px;
+  line-height: 22px;
+}
+
+.field-input:focus-visible {
+  outline: none;
+}
+
+.editor-row {
+  display: flex;
+  gap: 8px;
+}
+
+.field-amount {
+  flex: 1 1 auto;
+}
+
+.stepper {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+.field-count {
+  width: 104px;
+  padding-inline: 6px;
+  text-align: center;
+}
+
+.field-count .field-input {
+  text-align: center;
+}
+
+.stepper-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sunk);
+  transition: background-color var(--fast);
+}
+
+.stepper-button:active {
+  background: var(--line);
+}
+
+.stepper-button .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Popis a hint dní sú v jednom riadku nad tlačidlami. Plávajúca legenda je obyčajný prvok. */
+.weekdays {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.weekdays-legend {
+  float: left;
+  margin: 0 12px 4px 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.editor-hint {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 17px;
+  text-align: right;
+}
+
+.weekday-buttons {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.weekday {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sunk);
+  font-size: 15px;
+  font-weight: 600;
+  transition: background-color var(--fast), color var(--fast);
+}
+
+.weekday[aria-pressed='true'] {
+  background: var(--accent-ink);
+  color: var(--on-accent);
+}
+
+.editor-error {
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.check-input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+
+.editor-cancel {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sunk);
+  font-weight: 600;
+  transition: background-color var(--fast);
+}
+
+.editor-cancel:active {
+  background: var(--line);
+}
+
+/* Pri otvorenom formulári: hlavička a zoznam stlmené, lišta nižšia, nadväzuje na formulár. */
+
+.header,
+.list {
+  transition: opacity var(--fast);
+}
+
+.app.is-editing :is(.header, .list) {
+  opacity: 0.45;
+}
+
+.app.is-editing .header {
+  padding-block: 2px;
+}
+
+/* Spoločný obal formulára a lišty. Oznam stojí nad obalom: pri zatvorenom formulári nad lištou,
+   pri otvorenom nad formulárom. Obal sa zmenší za formulár, lišta nie. */
+
+.dock {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.summary-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+  box-shadow: var(--bar-shadow);
+}
+
+.summary-label,
+.summary-remaining,
+.summary-detail {
+  grid-column: 1;
+  margin: 0;
+}
+
+.summary-label {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.summary-remaining {
+  font-size: clamp(34px, 10vw, 40px);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.summary-detail {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.action-button {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 8px 18px -8px var(--accent);
+  transition: transform var(--fast);
+}
+
+.action-button:active {
+  transform: scale(0.95);
+}
+
+.action-button .icon {
+  width: 30px;
+  height: 30px;
+  stroke-width: 2.4;
+}
+
+.action-button[data-mode='save'] .icon {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2;
+}
+
+.app.is-editing .summary-bar {
+  padding-block: 6px calc(6px + env(safe-area-inset-bottom));
+  border-radius: 0;
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.app.is-editing :is(.summary-label, .summary-detail) {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.app.is-editing .summary-remaining {
+  font-size: 28px;
+}
+
+.app.is-editing .action-button {
+  width: 56px;
+  height: 56px;
+}
+
+/* Nad stmaveným pozadím (10) aj panelom (11): pri otvorenom paneli ho nič neprekryje. */
+.toast {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 10px);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 14px;
+  background: var(--inverse);
+  color: var(--on-inverse);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+  transition: opacity var(--fast), transform var(--fast);
+}
+
+.toast-text {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.toast-undo {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--inverse-accent);
+  font-weight: 700;
+}
+
+/* Pri otvorenom paneli (akcie, menu, potvrdenie obnovy) je oznam hore pod bezpečným okrajom.
+   Obal prestane byť polohovaný, oznam sa tak meria od celej appky. */
+.app.has-panel .dock {
+  position: static;
+}
+
+.app.has-panel .toast {
+  top: calc(env(safe-area-inset-top) + 10px);
+  bottom: auto;
+  left: calc(env(safe-area-inset-left) + 12px);
+  right: calc(env(safe-area-inset-right) + 12px);
+}
+
+/* Panel akcií položky */
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--scrim);
+  transition: opacity var(--slide);
+}
+
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 11;
+  max-height: calc(100% - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 20px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+  transition: transform var(--slide) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.sheet-subtitle {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+.payments {
+  margin: 16px 0 8px;
+}
+
+.payments-empty {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--muted);
+}
+
+.payments-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.payment {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--line);
+}
+
+.payment-order {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-date {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 16px;
+}
+
+.sheet-actions {
+  display: grid;
+  margin-top: 8px;
+}
+
+.sheet-action {
+  min-height: 52px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--fast);
+}
+
+.sheet-action:active {
+  background: var(--press);
+}
+
+.sheet-action.is-danger {
+  color: var(--danger);
+}
+
+.sheet-close {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sunk);
+  font-weight: 600;
+  transition: background-color var(--fast);
+}
+
+/* Menu: rovnaký panel ako akcie položky, s riadkami textu medzi tlačidlami */
+
+.menu-note {
+  margin: 0;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.menu-error {
+  margin: 0;
+  padding: 10px 2px 0;
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.menu-version {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Potvrdenie obnovy zo zálohy */
+
+.confirm-text {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.confirm-no,
+.confirm-yes {
+  min-height: 52px;
+  border: 0;
+  border-radius: 14px;
+  font-weight: 600;
+  transition: background-color var(--fast);
+}
+
+.confirm-no {
+  background: var(--sunk);
+}
+
+.confirm-no:active {
+  background: var(--line);
+}
+
+.confirm-yes {
+  background: var(--accent-ink);
+  color: var(--on-accent);
+}
+
+/* Krátky príchod panelu a oznamu */
+
+@starting-style {
+  .sheet {
+    transform: translateY(100%);
+  }
+
+  .backdrop {
+    opacity: 0;
+  }
+
+  .toast {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
