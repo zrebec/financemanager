@@ -7,14 +7,31 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f2eee8" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1e1a17" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#dfdfdf" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Výdavky" />
     <title>Výdavky</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <script>
+      // Téma sa nastaví ešte pred prvým vykreslením, aby stránka neblikla v zlej farbe.
+      // Rovnaké pravidlo ako resolveTheme v src/app/theme.ts.
+      (function () {
+        var theme = null;
+        try {
+          var saved = JSON.parse(localStorage.getItem('fm.local.v1') || 'null');
+          if (saved && (saved.theme === 'light' || saved.theme === 'dark')) theme = saved.theme;
+        } catch (error) {
+          // Nečitateľné nastavenia: rozhodne systém.
+        }
+        if (theme === null) {
+          var dark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+          theme = dark ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
     <link rel="stylesheet" href="/src/app/style.css" />
   </head>
   <body>

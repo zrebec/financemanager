@@ -10,6 +10,7 @@ a jedno hlavné číslo: koľko ešte **ostáva zaplatiť**.
   (mesiac so štyrmi nedeľami má 4 platby, s piatimi 5).
 - Čo sa nezaplatí, ostane v starom mesiaci a nový mesiac na to upozorní.
 - Appka beží aj bez siete. Nikam nič neposiela.
+- Dve témy, svetlá a tmavá. Prepínajú sa v nastaveniach a voľba sa zapamätá.
 
 Presné správanie a kontrolné príklady sú v [docs/ZADANIE.md](docs/ZADANIE.md).
 
@@ -55,6 +56,17 @@ neprenesú.
 
 Sumy sa všade počítajú v celých centoch. Čas a nové id prichádzajú do jadra zvonka,
 takže testy nezávisia od hodín ani od časovej zóny.
+
+## Farby
+
+Téma nastavuje iba tri farby: `--bg`, `--fg` a `--accent`. Sú na začiatku
+`src/app/style.css`, pre každú tému jeden blok. Všetky ostatné farby (plochy, čiary,
+vedľajší text, zaplatené, chyby) sa z nich počítajú cez OKLCH. Zmeniť vzhľad teda znamená
+zmeniť najviac šesť hodnôt.
+
+Plný vzhľad chce Chrome alebo Edge 119+, Safari 18+ alebo Firefox 128+. V staršom
+prehliadači appka funguje, iba plochy majú farbu pozadia a zaplatené ani chyby nemajú
+vlastnú farbu.
 
 ## Nasadenie
 

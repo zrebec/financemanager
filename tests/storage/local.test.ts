@@ -19,6 +19,7 @@ const sample: LocalSettings = {
     weekday: 7,
     isTemplate: true,
   },
+  theme: 'dark',
 };
 
 beforeEach(() => {
@@ -34,6 +35,7 @@ describe('defaultLocalSettings', () => {
       backupSnoozedUntil: null,
       installHintDismissed: false,
       draft: null,
+      theme: null,
     });
   });
 
@@ -55,6 +57,65 @@ describe('loadLocal', () => {
   it('načíta uložené hodnoty z kľúča fm.local.v1', () => {
     window.localStorage.setItem('fm.local.v1', JSON.stringify(sample));
     expect(loadLocal(window.localStorage)).toEqual(sample);
+  });
+});
+
+describe('13.4 theme v nastaveniach zariadenia', () => {
+  const KEY = 'fm.local.v1';
+  const { theme: _omit, ...withoutTheme } = sample;
+  void _omit;
+
+  it('predvolená téma je null', () => {
+    expect(defaultLocalSettings().theme).toBeNull();
+  });
+
+  it('staré nastavenia bez poľa theme sa načítajú so všetkými hodnotami a theme: null', () => {
+    window.localStorage.setItem(KEY, JSON.stringify(withoutTheme));
+    expect(loadLocal(window.localStorage)).toEqual({ ...withoutTheme, theme: null });
+  });
+
+  it('staré nastavenia bez theme a bez draftu sa tiež zachovajú', () => {
+    const old = { ...withoutTheme, draft: null, changesSinceExport: 3, installHintDismissed: true };
+    window.localStorage.setItem(KEY, JSON.stringify(old));
+    expect(loadLocal(window.localStorage)).toEqual({ ...old, theme: null });
+  });
+
+  it.each([['blue'], [5], [{}], [[]], [true], ['Dark'], ['']])(
+    'neplatná téma %j dá theme: null a ostatné polia ostanú',
+    (bad) => {
+      window.localStorage.setItem(KEY, JSON.stringify({ ...sample, theme: bad }));
+      expect(loadLocal(window.localStorage)).toEqual({ ...sample, theme: null });
+    },
+  );
+
+  it('theme: null sa načíta ako null', () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ ...sample, theme: null }));
+    expect(loadLocal(window.localStorage)).toEqual({ ...sample, theme: null });
+  });
+
+  it.each(['light', 'dark'] as const)('platná téma %s sa načíta', (theme) => {
+    window.localStorage.setItem(KEY, JSON.stringify({ ...sample, theme }));
+    expect(loadLocal(window.localStorage).theme).toBe(theme);
+  });
+
+  it.each(['light', 'dark'] as const)('round-trip témy %s', (theme) => {
+    saveLocal(window.localStorage, { ...sample, theme });
+    expect(loadLocal(window.localStorage)).toEqual({ ...sample, theme });
+  });
+
+  it('neplatné iné pole stále vráti predvolené nastavenia (aj s platnou témou)', () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ ...sample, theme: 'dark', changesSinceExport: -1 }));
+    expect(loadLocal(window.localStorage)).toEqual(defaultLocalSettings());
+    window.localStorage.setItem(KEY, JSON.stringify({ ...sample, theme: 'dark', installHintDismissed: 'áno' }));
+    expect(loadLocal(window.localStorage)).toEqual(defaultLocalSettings());
+  });
+
+  it('loadLocal vždy vráti objekt s poľom theme', () => {
+    for (const text of [null, '{zle', JSON.stringify(withoutTheme), JSON.stringify(sample)]) {
+      window.localStorage.clear();
+      if (text !== null) window.localStorage.setItem(KEY, text);
+      expect(loadLocal(window.localStorage)).toHaveProperty('theme');
+    }
   });
 });
 

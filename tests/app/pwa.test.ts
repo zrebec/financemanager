@@ -971,12 +971,9 @@ describe('10.1 manifest a ikony', () => {
     expect(manifest['theme_color']).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
 
-  it('background_color a theme_color zodpovedajú svetlému režimu (--bg v style.css)', () => {
-    const css = readFileSync(join(process.cwd(), 'src', 'app', 'style.css'), 'utf8');
-    const m = /--bg:\s*(#[0-9a-fA-F]{6})/.exec(css);
-    expect(m).not.toBeNull();
-    expect(String(manifest['background_color']).toLowerCase()).toBe(must(m)[1]?.toLowerCase());
-    expect(String(manifest['theme_color']).toLowerCase()).toBe(must(m)[1]?.toLowerCase());
+  it('background_color a theme_color sú #000000 (od A7, 13.5)', () => {
+    expect(String(manifest['background_color']).toLowerCase()).toBe('#000000');
+    expect(String(manifest['theme_color']).toLowerCase()).toBe('#000000');
   });
 
   const icons = (manifest['icons'] ?? []) as ManifestIcon[];
@@ -1037,9 +1034,11 @@ describe('10.1 index.html', () => {
     expect(html).toMatch(/<link[^>]+rel="apple-touch-icon"/);
   });
 
-  it('má theme-color pre svetlý aj tmavý režim', () => {
-    expect(html).toMatch(/<meta[^>]+name="theme-color"[^>]+prefers-color-scheme:\s*light/);
-    expect(html).toMatch(/<meta[^>]+name="theme-color"[^>]+prefers-color-scheme:\s*dark/);
+  it('má jednu značku theme-color s #dfdfdf a bez media (od A7, 13.5)', () => {
+    const tags = html.match(/<meta[^>]+name="theme-color"[^>]*>/g) ?? [];
+    expect(tags.length).toBe(1);
+    expect(tags[0]).toMatch(/content="#dfdfdf"/);
+    expect(tags[0]).not.toMatch(/media=/);
   });
 
   it('má apple-mobile-web-app-capable, mobile-web-app-capable a apple-mobile-web-app-title', () => {

@@ -1,6 +1,7 @@
 import { createExportFile } from './app/export-file';
 import { mountApp } from './app/mount';
 import { detectPlatform, registerServiceWorker } from './app/pwa';
+import { createThemeHost } from './app/theme';
 import { createIndexedDbBackend, createLocalStorageBackend, createPersistence } from './storage/index';
 import type { KeyValueBackend } from './storage/index';
 
@@ -50,4 +51,5 @@ void mountApp(root, {
   appVersion: __APP_VERSION__,
   platform: detectPlatform(window),
   updates,
+  theme: createThemeHost(window),
 });

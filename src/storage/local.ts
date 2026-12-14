@@ -14,6 +14,8 @@ export interface SavedDraft {
   isTemplate: boolean;
 }
 
+export type Theme = 'light' | 'dark';
+
 export interface LocalSettings {
   lastExportAt: IsoDateTime | null;
   firstChangeAt: IsoDateTime | null;
@@ -21,6 +23,8 @@ export interface LocalSettings {
   backupSnoozedUntil: IsoDate | null;
   installHintDismissed: boolean;
   draft: SavedDraft | null;
+  // null = používateľ si tému ešte nevybral, rozhoduje systém.
+  theme: Theme | null;
 }
 
 const LOCAL_KEY = 'fm.local.v1';
@@ -33,6 +37,7 @@ export function defaultLocalSettings(): LocalSettings {
     backupSnoozedUntil: null,
     installHintDismissed: false,
     draft: null,
+    theme: null,
   };
 }
 
@@ -52,7 +57,12 @@ function isSavedDraft(value: unknown): value is SavedDraft {
     && typeof value.isTemplate === 'boolean';
 }
 
-function isLocalSettings(value: unknown): value is LocalSettings {
+function isTheme(value: unknown): value is Theme {
+  return value === 'light' || value === 'dark';
+}
+
+// Téma sa tu nekontroluje: jej chyba nesmie zahodiť ostatné nastavenia (13.4).
+function isLocalSettingsWithoutTheme(value: unknown): value is Omit<LocalSettings, 'theme'> & { theme?: unknown } {
   return isRecord(value)
     && isTextOrNull(value.lastExportAt)
     && isTextOrNull(value.firstChangeAt)
@@ -69,7 +79,9 @@ export function loadLocal(storage: Storage): LocalSettings {
     const text = storage.getItem(LOCAL_KEY);
     if (text === null) return defaultLocalSettings();
     const value: unknown = JSON.parse(text);
-    return isLocalSettings(value) ? value : defaultLocalSettings();
+    if (!isLocalSettingsWithoutTheme(value)) return defaultLocalSettings();
+    // Nastavenia spred A7 tému nemajú; chýbajúca alebo neplatná znamená „nevybraná“.
+    return { ...value, theme: isTheme(value.theme) ? value.theme : null };
   } catch {
     return defaultLocalSettings();
   }

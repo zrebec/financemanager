@@ -17,6 +17,7 @@ dve miesta odporujú, **nehádaj**: zapíš to do výstupu ako otázku k zadaniu
 | A5 | Pridanie a úprava so živou sumou (vrátane opráv A5b) | hotové, spolu 789 testov |
 | A6a | Menu, záloha, ochrana dát (vrátane opráv A6c) | hotové, spolu 925 testov |
 | A6b | PWA: ikony, service worker, inštalácia | hotové, spolu 1 041 testov |
+| A7 | Svetlá a tmavá téma, prepínač v menu (časť 13) | hotové, spolu 1 157 testov |
 | B | PHP 8.2 + SQLite na hostingu | neskôr, teraz neimplementovať |
 
 ---
@@ -591,6 +592,7 @@ export interface SavedDraft {
   weekday: Weekday | null;
   isTemplate: boolean;
 }
+export type Theme = 'light' | 'dark';   // pribudne v A7
 export interface LocalSettings {
   lastExportAt: IsoDateTime | null;
   firstChangeAt: IsoDateTime | null;
@@ -598,6 +600,7 @@ export interface LocalSettings {
   backupSnoozedUntil: IsoDate | null;
   installHintDismissed: boolean;
   draft: SavedDraft | null;
+  theme: Theme | null;                  // pribudne v A7; null = používateľ si ešte nevybral
 }
 export function defaultLocalSettings(): LocalSettings;
 export function loadLocal(storage: Storage): LocalSettings;                 // poškodené alebo chýbajúce → predvolené
@@ -662,6 +665,8 @@ export interface AppDeps {
   // pribudne v A6b:
   platform?: Platform;     // predvolene { ios: false, standalone: false }
   updates?: UpdateSource;  // predvolene žiadny zdroj: appka sa o novú verziu nezaujíma
+  // pribudne v A7:
+  theme?: ThemeHost;       // predvolene žiadny: appka na stránke tému nenastavuje (13.3)
 }
 export interface Platform {
   ios: boolean;            // iPhone alebo iPad
@@ -725,10 +730,8 @@ Pokojný, čitateľný nástroj. Žiadne ozdoby navyše.
 
 - Systémové písmo. Sumy majú `font-variant-numeric: tabular-nums`.
 - Hlavné číslo v lište je veľké (približne 34 až 40 px, tučné).
-- Farby cez CSS premenné, svetlý aj tmavý režim podľa `prefers-color-scheme`:
-  teplé neutrálne pozadie, tmavý text, akcent „líščia oranžová“ pre hlavné tlačidlo
-  (svetlý režim okolo `#D9622B`, tmavý okolo `#F08A4B`), zelená pre zaplatené, červená iba
-  pre mazanie. Kontrast textu aspoň 4,5 : 1.
+- Farby: dve témy, svetlá a tmavá. Každá nastavuje iba tri farby, všetko ostatné sa z nich
+  počíta. Presné pravidlá sú v časti 13 (krok A7). Kontrast textu aspoň 4,5 : 1.
 - Zaplatené riadky sú tlmené (nie prečiarknuté).
 - Ikony sú vložené SVG (plus, disketa, šípky, tri bodky, krížik). Žiadne emoji.
 - Prechody krátke (do 200 ms), pri `prefers-reduced-motion: reduce` žiadne.
@@ -1001,6 +1004,7 @@ Otvorí panel `menu-sheet` (rovnaké správanie ako panel akcií: `role="dialog"
 
 | `data-testid` | Obsah |
 |---|---|
+| `menu-theme` | prepínač témy, pribudne v A7 (13.2); je prvý v paneli |
 | `menu-export` | tlačidlo `Zálohovať do súboru` |
 | `menu-import` | tlačidlo `Obnoviť zo zálohy`; otvorí výber súboru |
 | `menu-import-file` | skrytý `<input type="file" accept="application/json,.json">` |
@@ -1078,14 +1082,14 @@ Otvorí panel `menu-sheet` (rovnaké správanie ako panel akcií: `role="dialog"
 
 - `public/manifest.webmanifest`: `name` a `short_name` `Výdavky`, `lang` `sk`, `id` `./`,
   `start_url` `./`, `scope` `./`, `display` `standalone`, `background_color` a `theme_color`
-  podľa svetlého režimu, ikony 192 a 512 (`purpose: "any"`) a 512 (`purpose: "maskable"`).
+  `#000000` (od A7, dôvod je v 13.5), ikony 192 a 512 (`purpose: "any"`) a 512 (`purpose: "maskable"`).
 - `public/icons/`: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
   `apple-touch-icon.png` (180 × 180, bez priehľadnosti).
 - Ikony generuje `scripts/make-icons.mjs` bez závislostí (vlastný zápis PNG cez `node:zlib`,
   kreslenie výpočtom, vyhladené hrany). Motív: zaoblený štvorec v akcentovej farbe a biely
   znak eura. Pri maskovateľnej ikone je farba až po okraj a znak je v strednej bezpečnej
   zóne (80 % šírky). Vygenerované PNG sú v repozitári; build ich negeneruje.
-- `index.html`: odkaz na manifest, `apple-touch-icon`, `theme-color` pre svetlý aj tmavý režim,
+- `index.html`: odkaz na manifest, `apple-touch-icon`, jedna značka `theme-color` (od A7, 13.5),
   `apple-mobile-web-app-capable`, `mobile-web-app-capable`, `apple-mobile-web-app-title`.
 
 ### 10.2 Service worker
@@ -1174,3 +1178,242 @@ Prehliadač môže úložisko zmazať. Zabrániť sa tomu nedá úplne, ale rob�
 PHP 8.2 + SQLite na Foxovom hostingu, prihlásenie jedným heslom, synchronizácia po záznamoch
 (`id`, `updatedAt`, `deletedAt`). Appka ďalej funguje bez signálu nad lokálnou kópiou.
 Možno Slim a ORM, rozhodne sa na začiatku etapy B.
+
+---
+
+## 13. Krok A7 — svetlá a tmavá téma
+
+Fox chce prepínať medzi dvoma vzhľadmi a voľba sa má zapamätať.
+
+- **Tmavá:** skutočná čierna a výrazná zelená (ako Xbox).
+- **Svetlá:** skoro biela, úplne čierny text, modré tlačidlá (korporátny vzhľad).
+  Na tmavomodrom tlačidle je text svetlý, všade inde čierny.
+
+### 13.1 Farby — záväzné pravidlo
+
+**Téma nastavuje iba tri farby: `--bg`, `--fg`, `--accent`. Nič iné.**
+Každá ďalšia farba sa z nich počíta cez OKLCH (`color-mix(in oklch, …)` alebo
+`oklch(from var(--…) …)`).
+
+V `src/app/style.css` sú na začiatku presne tieto bloky. Hodnoty a vzorce sa nemenia.
+Ak niektorý vzorec nevychádza, napíš to do výstupu ako otázku.
+
+```css
+/* Téma nastavuje iba tieto tri farby. Všetko ostatné sa z nich počíta nižšie. */
+:root {
+  --bg: #dfdfdf;
+  --fg: #000000;
+  --accent: #0043ce;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #000000;
+  --fg: #f2f2f2;
+  --accent: #19cc19;
+  color-scheme: dark;
+}
+
+/* Odvodené farby. Počítajú sa z troch farieb témy, preto platia pre obe témy. */
+:root {
+  --surface: oklch(from var(--bg) calc(0.2 + 0.85 * l) c h);
+  --sunk: color-mix(in oklch, var(--fg) 9%, transparent);
+  --line: color-mix(in oklch, var(--fg) 16%, transparent);
+  --press: color-mix(in oklch, var(--fg) 8%, transparent);
+  --muted: color-mix(in oklch, var(--fg) 66%, transparent);
+  --on-accent: oklch(from var(--accent) clamp(0, (0.62 - l) * 1000, 1) 0 0);
+  --paid: oklch(from var(--accent) l c 145);
+  --danger: oklch(from var(--accent) l c 27);
+  --scrim: color-mix(in oklch, var(--bg) 68%, transparent);
+}
+```
+
+Hneď za blokom odvodených farieb je záchranná sieť pre starší prehliadač, ktorý
+`oklch(from …)` nevie (napr. Safari pred verziou 18). Bez nej by panely ostali bez pozadia.
+Používa iba tri farby témy, pravidlo teda neporušuje. Presne takto:
+
+```css
+/* Prehliadač bez oklch(from …): štyri odvodené farby nahradia priamo farby témy. */
+@supports not ((color: oklch(from transparent calc(0.2 + 0.85 * l) c h)) and (color: oklch(from transparent clamp(0, (0.62 - l) * 1000, 1) 0 0))) {
+  :root {
+    --surface: var(--bg);
+    --on-accent: var(--bg);
+    --paid: var(--accent);
+    --danger: var(--fg);
+  }
+}
+```
+
+Význam odvodených farieb:
+
+| Premenná | Na čo je |
+|---|---|
+| `--surface` | zdvihnutá plocha: spodná lišta, formulár, panely. Vždy o kúsok svetlejšia ako `--bg` |
+| `--sunk` | výplň neutrálnych ovládačov a upozornení (priesvitná, sadne na každú plochu) |
+| `--line` | čiary a obrysy |
+| `--press` | stlačený stav |
+| `--muted` | vedľajší text |
+| `--on-accent` | text a ikona na akcentovej ploche: biela na tmavom akcente, čierna na svetlom |
+| `--paid` | zaplatené (zelená odvodená z akcentu) |
+| `--danger` | mazanie a chyby (červená odvodená z akcentu) |
+| `--scrim` | závoj za panelom: obsah stránky vybledne do farby pozadia |
+
+Pravidlá pre zvyšok `style.css`:
+
+1. Mimo dvoch blokov tém nie je v súbore **žiadna** farba zapísaná priamo: žiadne `#…`,
+   `rgb(`, `rgba(`, `hsl(`, `hsla(`, ani mená farieb (`black`, `white`, `red`…).
+   Povolené sú `var(--…)`, `color-mix(in oklch, …)`, `oklch(from var(--…) …)`,
+   `transparent` a `currentColor`. V celom súbore je teda presne šesť zápisov `#…`.
+2. Staré premenné zanikajú: `--text` (nahradí ju `--fg`), `--accent-ink` (nahradí ju `--accent`),
+   `--accent-soft`, `--inverse`, `--on-inverse`, `--inverse-accent`, `--bar-shadow`.
+   Blok `@media (prefers-color-scheme: dark)` s farbami zaniká.
+3. Tiene s vlastnou farbou zanikajú. Spodná lišta, formulár (`.editor`) a panely (`.sheet`)
+   majú namiesto tieňa hornú čiaru `1px solid var(--line)`. Oznam (toast) je bez tieňa
+   a bez čiary, lebo má obrátené farby. Žiara pod hlavným tlačidlom smie ostať, lebo je
+   z `var(--accent)`.
+4. Použitie:
+   - text stránky `--fg`, pozadie `--bg`;
+   - **plné akcentové tlačidlá** (pozadie `--accent`, text `--on-accent`): hlavné tlačidlo
+     v lište, `Zaplatiť` na riadku, vybraný deň v týždni, `Nahradiť` v potvrdení obnovy,
+     vybraná téma v prepínači;
+   - neaktívne `Zaplatené` ostáva priehľadné s obrysom `--line` a textom `--muted`;
+   - textové akcie (akcie v upozorneniach), obrys fokusu a rámik poľa s fokusom: `--accent`;
+   - chyby (`editor-error`, `menu-import-error`, rámik neplatného poľa) a `Zmazať`: `--danger`;
+   - bodky a text zaplatenia: `--paid`;
+   - oznam (toast): pozadie `--fg`, text `--bg`; `Vrátiť` má farbu `--bg`, je tučné
+     a podčiarknuté.
+5. Prvý riadok súboru (komentár o vzhľade) sa prepíše, aby sedel s novými farbami.
+
+Kontrast (overí Fable v prehliadači, jsdom farby nepočíta): `--fg`, `--muted`, `--accent`,
+`--paid` a `--danger` ako text na `--bg` aj na `--surface` aspoň 4,5 : 1; `--on-accent` na
+`--accent` aspoň 4,5 : 1.
+
+Plný vzhľad od tohto kroku: Chrome a Edge 119+, Safari 18+, Firefox 128+ (kvôli
+`oklch(from …)`). V staršom prehliadači platí záchranná sieť vyššie: appka sa dá používať,
+iba plochy sú rovnaké ako pozadie a zaplatené aj chyby nemajú vlastnú farbu.
+
+### 13.2 Prepínač v menu
+
+Prvý riadok v paneli `menu-sheet`: hneď pod nadpisom `Nastavenia`, ešte pred `menu-export`:
+
+| `data-testid` | Obsah |
+|---|---|
+| `menu-theme` | skupina: `role="group"`, `aria-label="Téma"`; viditeľný nápis `Téma` a dve tlačidlá |
+| `menu-theme-light` | tlačidlo `Svetlá`, `aria-pressed` = `true`, keď platí svetlá téma, inak `false` |
+| `menu-theme-dark` | tlačidlo `Tmavá`, `aria-pressed` = `true`, keď platí tmavá téma, inak `false` |
+
+- Vždy je stlačené práve jedno tlačidlo. Je to tá téma, ktorá práve platí (aj keď si ju
+  používateľ ešte nevybral a platí podľa systému).
+- Ťuknutie na nestlačené tlačidlo: téma sa zmení **hneď**, bez znovunačítania, a uloží sa do
+  nastavení zariadenia (`theme`). Menu ostane otvorené. Oznam (toast) sa neukáže.
+- Ťuknutie na stlačené tlačidlo: ak je `theme` v nastaveniach ešte `null`, voľba sa uloží
+  (používateľ tým tému pripne a systém ju už nezmení). Ak je už uložená, nerobí nič
+  (nič sa nezapisuje).
+- Vzhľad: nápis `Téma` vľavo, dve tlačidlá vedľa seba vpravo, každé vysoké aspoň 44 px.
+  Stlačené je plné akcentové, nestlačené má výplň `--sunk`. Na šírke 320 px sa nič neoreže.
+
+`MenuModel` dostane `theme: Theme`, `MenuHandlers` dostane `setTheme(theme: Theme): void`.
+
+### 13.3 Logika — `src/app/theme.ts`
+
+```ts
+import type { Theme } from '../storage/index';
+
+export interface ThemeHost {
+  systemDark(): boolean;                               // true, keď systém chce tmavý režim
+  onSystemChange(listener: () => void): () => void;    // zavolá listener pri zmene; vráti odpojenie
+  apply(theme: Theme): void;                           // nastaví tému na stránke
+}
+
+// Uložená voľba má prednosť. Bez nej rozhoduje systém.
+export function resolveTheme(saved: Theme | null, systemDark: boolean): Theme;
+
+// Hodnota --bg z vypočítaného štýlu <html>, orezaná o medzery. '' keď sa nedá zistiť.
+export function readPageColor(doc: Document): string;
+
+// 1. nastaví <html data-theme="…">,
+// 2. až potom zavolá readColor(doc),
+// 3. ak je výsledok neprázdny a značka <meta name="theme-color"> existuje, nastaví jej content.
+// Nikdy nevyhodí výnimku (chýbajúca značka, chýbajúce okno).
+export function applyTheme(doc: Document, theme: Theme, readColor?: (doc: Document) => string): void;
+
+// systemDark: matchMedia('(prefers-color-scheme: dark)').matches; false, keď matchMedia chýba.
+// onSystemChange: udalosť 'change' na tom istom dopyte.
+// apply: applyTheme(win.document, theme).
+export function createThemeHost(win: Window): ThemeHost;
+```
+
+`Theme` sa exportuje aj zo `src/storage/index.ts`.
+
+Správanie v `mountApp`:
+
+1. Téma sa nastaví ako **prvá vec**, ešte pred `persistence.load()`:
+   `resolveTheme(loadLocal(...).theme, host.systemDark())` a `host.apply(...)`.
+2. Kým je `theme` v nastaveniach `null`, appka sleduje systém: pri `onSystemChange` znova
+   vypočíta tému, zavolá `apply` a prekreslí menu. Do nastavení nič nezapisuje.
+3. Keď si používateľ tému vyberie (13.2), zapíše sa `theme` a zmeny systému sa odvtedy
+   neprejavia.
+4. `destroy()` odpojí poslucháča systému.
+5. Bez `deps.theme` appka na stránke nič nenastavuje a berie `systemDark` ako `false`.
+   Prepínač funguje aj tak: ukazuje platnú tému a voľbu ukladá.
+
+Téma patrí zariadeniu. Nie je v zálohe a obnova zo zálohy ju nemení.
+
+`src/main.ts` odovzdá `theme: createThemeHost(window)`.
+
+### 13.4 Nastavenia zariadenia a štart bez bliknutia
+
+`LocalSettings` má nové pole `theme: Theme | null` (5.4). `defaultLocalSettings().theme` je `null`.
+
+**Staré uložené nastavenia sa nesmú stratiť.** Fox už appku používa a v `fm.local.v1` má
+uložené nastavenia bez poľa `theme`. `loadLocal` preto:
+
+- chýbajúce `theme` berie ako `null` a **ostatné polia ponechá**;
+- `theme` s inou hodnotou ako `'light'`, `'dark'` alebo `null` berie ako `null` a ostatné
+  polia ponechá;
+- pre ostatné polia platia doterajšie pravidlá (neplatné → predvolené nastavenia).
+
+`loadLocal` vždy vráti objekt, ktorý pole `theme` má.
+
+Aby stránka pri štarte neblikla v zlej téme, je v `index.html` v `<head>` **pred** odkazom na
+štýl tento skript (presne takto, je to jediný vložený skript):
+
+```html
+<script>
+  // Téma sa nastaví ešte pred prvým vykreslením, aby stránka neblikla v zlej farbe.
+  // Rovnaké pravidlo ako resolveTheme v src/app/theme.ts.
+  (function () {
+    var theme = null;
+    try {
+      var saved = JSON.parse(localStorage.getItem('fm.local.v1') || 'null');
+      if (saved && (saved.theme === 'light' || saved.theme === 'dark')) theme = saved.theme;
+    } catch (error) {
+      // Nečitateľné nastavenia: rozhodne systém.
+    }
+    if (theme === null) {
+      var dark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+      theme = dark ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>
+```
+
+### 13.5 Značka `theme-color`, manifest, ikona
+
+- `index.html` má **jednu** značku `<meta name="theme-color" content="#dfdfdf">` bez `media`.
+  Správnu hodnotu podľa témy do nej zapíše `applyTheme` (prečíta `--bg`, farba sa tak
+  nikde neopakuje).
+- `<meta name="color-scheme" content="light dark">` ostáva.
+- `public/manifest.webmanifest`: `background_color` aj `theme_color` sú `#000000`.
+  Manifest je jeden pre obe témy a farbu z CSS čítať nevie. Čierna úvodná obrazovka
+  v noci neoslní, svetlá by oslnila.
+- Ikona appky sa v tomto kroku nemení.
+
+### 13.6 Čo sa v A7 nerobí
+
+- Žiadna tretia voľba „podľa systému“ v prepínači. Systém rozhoduje iba dovtedy, kým si
+  používateľ nevyberie.
+- Žiadny prepínač v hlavičke.
+- Žiadna synchronizácia témy medzi kartami.
+- Žiadne zmeny rozloženia okrem tých, ktoré vyplývajú z 13.1 (tiene → čiary, plné tlačidlá).

@@ -30,7 +30,7 @@ import {
   loadQuarantine,
   saveLocal,
 } from '../storage/index';
-import type { LoadResult, LocalSettings, Persistence, SavedDraft } from '../storage/index';
+import type { LoadResult, LocalSettings, Persistence, SavedDraft, Theme } from '../storage/index';
 import { backupReminder, importQuestion, quarantineFileName, readBackup, snoozeUntil } from './backup';
 import { h } from './dom';
 import { checkFields, draftOf, itemEditing, newEditing, restoredEditing, savedDraftOf } from './draft';
@@ -41,6 +41,8 @@ import { protectStorage } from './protection';
 import type { Platform, UpdateSource } from './pwa';
 import type { Screen } from './screen';
 import { createStore } from './store';
+import { resolveTheme } from './theme';
+import type { ThemeHost } from './theme';
 import { watchViewport } from './viewport';
 import { createBanners } from './views/banners';
 import type { CorruptNotice } from './views/banners';
@@ -66,6 +68,7 @@ export interface AppDeps {
   appVersion?: string;
   platform?: Platform;
   updates?: UpdateSource;
+  theme?: ThemeHost;
 }
 
 export interface AppHandle {
@@ -108,6 +111,15 @@ function quarantineCorrupt(result: LoadResult, storage: Storage, now: Date): Cor
 export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHandle> {
   // Prekresľuje sa až po prvom vykreslení a nikdy po destroy.
   let mounted = false;
+  // Téma ide ako prvá, ešte pred načítaním dát (13.3). Bez hostiteľa sa na stránke nič nemení.
+  const systemDark = (): boolean => deps.theme?.systemDark() ?? false;
+  deps.theme?.apply(resolveTheme(loadLocal(deps.localStorage).theme, systemDark()));
+  // Kým si používateľ tému nevybral, riadi ju systém; do nastavení sa nič nezapisuje.
+  const stopSystemTheme = deps.theme?.onSystemChange(() => {
+    if (loadLocal(deps.localStorage).theme !== null) return;
+    deps.theme?.apply(resolveTheme(null, systemDark()));
+    if (mounted) render();
+  });
   // Žiadosť o ochranu úložiska beží od štartu; Firefox pri nej čaká na odpoveď používateľa (9.4).
   const protection = protectStorage(deps.storageManager, () => {
     if (mounted) render();
@@ -342,6 +354,14 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     render();
   }
 
+  // Ťuknutie pripne tému aj vtedy, keď už platí podľa systému; uloženú rovnakú voľbu nezapisuje (13.2).
+  function setTheme(theme: Theme): void {
+    if (loadLocal(deps.localStorage).theme === theme) return;
+    updateLocal(() => ({ theme }));
+    deps.theme?.apply(theme);
+    render();
+  }
+
   function openMenu(): void {
     menuOpen = true;
     importError = null;
@@ -432,6 +452,7 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     close: closeSheet,
   });
   const menu = createMenu({
+    setTheme,
     exportBackup,
     importFile,
     downloadQuarantine,
@@ -499,6 +520,7 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     sheet.render(state, openItemId);
     menu.render({
       open: menuOpen,
+      theme: resolveTheme(local.theme, systemDark()),
       lastExportAt: local.lastExportAt,
       storageStatus: protection.status(),
       hasQuarantine: quarantined,
@@ -603,6 +625,7 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
       unsubscribe();
       stopSaveResults();
       stopUpdates?.();
+      stopSystemTheme?.();
       installPrompt.dispose();
       unwatchViewport();
       panelHistory.dispose();

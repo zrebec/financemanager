@@ -1,11 +1,12 @@
 import { formatDate, isoDateOf } from '../../core/index';
 import type { IsoDateTime } from '../../core/index';
-import type { PersistStatus } from '../../storage/index';
+import type { PersistStatus, Theme } from '../../storage/index';
 import { button, h, setText } from '../dom';
 import { INSTALL_TEXTS } from '../install';
 import type { InstallHint } from '../install';
 
 export interface MenuHandlers {
+  setTheme(theme: Theme): void;
   exportBackup(): void;
   importFile(file: File): void;
   downloadQuarantine(): void;
@@ -15,6 +16,8 @@ export interface MenuHandlers {
 
 export interface MenuModel {
   readonly open: boolean;
+  // Téma, ktorá práve platí: uložená voľba, inak podľa systému.
+  readonly theme: Theme;
   readonly lastExportAt: IsoDateTime | null;
   // null, kým žiadosť o ochranu úložiska nedobehne.
   readonly storageStatus: PersistStatus | null;
@@ -59,7 +62,40 @@ function createFileInput(onFile: (file: File) => void): HTMLInputElement {
   return input;
 }
 
+// Či ťuknutie niečo zapíše, rozhoduje appka: aj stlačené tlačidlo môže tému pripnúť (13.2).
+function createThemeSwitch(setTheme: (theme: Theme) => void): {
+  element: HTMLElement;
+  render(theme: Theme): void;
+} {
+  const light = button({
+    testId: 'menu-theme-light',
+    className: 'theme-option',
+    text: 'Svetlá',
+    onClick: () => setTheme('light'),
+  });
+  const dark = button({
+    testId: 'menu-theme-dark',
+    className: 'theme-option',
+    text: 'Tmavá',
+    onClick: () => setTheme('dark'),
+  });
+  const element = h('div', { testId: 'menu-theme', className: 'theme-switch' }, [
+    h('span', { className: 'theme-label', text: 'Téma' }),
+    h('div', { className: 'theme-options' }, [light, dark]),
+  ]);
+  element.setAttribute('role', 'group');
+  element.setAttribute('aria-label', 'Téma');
+  return {
+    element,
+    render(theme) {
+      light.setAttribute('aria-pressed', String(theme === 'light'));
+      dark.setAttribute('aria-pressed', String(theme === 'dark'));
+    },
+  };
+}
+
 export function createMenu(handlers: MenuHandlers): MenuView {
+  const themeSwitch = createThemeSwitch(handlers.setTheme);
   const fileInput = createFileInput(handlers.importFile);
   const exportButton = button({
     testId: 'menu-export',
@@ -96,6 +132,7 @@ export function createMenu(handlers: MenuHandlers): MenuView {
   const element = h('section', { testId: 'menu-sheet', className: 'sheet' }, [
     h('h2', { className: 'sheet-title', text: 'Nastavenia' }),
     h('div', { className: 'sheet-actions' }, [
+      themeSwitch.element,
       exportButton,
       importButton,
       importError,
@@ -126,6 +163,7 @@ export function createMenu(handlers: MenuHandlers): MenuView {
     render(model) {
       element.hidden = !model.open;
       backdrop.hidden = !model.open;
+      themeSwitch.render(model.theme);
       setText(importError, model.importError ?? '');
       importError.hidden = model.importError === null;
       setText(lastBackup, lastBackupText(model.lastExportAt));
