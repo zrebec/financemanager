@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 const OUT = fileURLToPath(new URL('../public/icons/', import.meta.url));
-const ACCENT = [0xd9, 0x62, 0x2b];
+// Farba značky: rovnaká ako --accent tmavej témy v src/app/style.css (#19cc19, 13.1 a 14).
+const BRAND = [0x19, 0xcc, 0x19];
 const WHITE = [0xff, 0xff, 0xff];
 // Vyhladené hrany: každý pixel sa meria v mriežke GRID × GRID bodov.
 const GRID = 4;
@@ -27,6 +28,7 @@ const BAR_LEFT = RING_X - 0.62;
 const BAR_RIGHT = RING_X + 0.16;
 
 const ICONS = [
+  { file: 'favicon-32.png', size: 32, rounded: true, glyph: GLYPH },
   { file: 'icon-192.png', size: 192, rounded: true, glyph: GLYPH },
   { file: 'icon-512.png', size: 512, rounded: true, glyph: GLYPH },
   { file: 'icon-maskable-512.png', size: 512, rounded: false, glyph: GLYPH * SAFE_ZONE },
@@ -96,7 +98,7 @@ function renderIcon({ size, rounded, glyph }) {
     for (let px = 0; px < size; px += 1) {
       const white = coverage(size, px, py, mark);
       const offset = py * rowLength + 1 + px * channels;
-      for (let c = 0; c < 3; c += 1) rows[offset + c] = Math.round(ACCENT[c] + (WHITE[c] - ACCENT[c]) * white);
+      for (let c = 0; c < 3; c += 1) rows[offset + c] = Math.round(BRAND[c] + (WHITE[c] - BRAND[c]) * white);
       if (rounded) rows[offset + 3] = Math.round(255 * coverage(size, px, py, inRoundedSquare));
     }
   }

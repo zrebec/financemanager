@@ -18,6 +18,7 @@ dve miesta odporujú, **nehádaj**: zapíš to do výstupu ako otázku k zadaniu
 | A6a | Menu, záloha, ochrana dát (vrátane opráv A6c) | hotové, spolu 925 testov |
 | A6b | PWA: ikony, service worker, inštalácia | hotové, spolu 1 041 testov |
 | A7 | Svetlá a tmavá téma, prepínač v menu (časť 13) | hotové, spolu 1 157 testov |
+| A8 | Zelená ikona a favicon (časť 14) | hotové, spolu 1 182 testov |
 | B | PHP 8.2 + SQLite na hostingu | neskôr, teraz neimplementovať |
 
 ---
@@ -1086,8 +1087,8 @@ Otvorí panel `menu-sheet` (rovnaké správanie ako panel akcií: `role="dialog"
 - `public/icons/`: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
   `apple-touch-icon.png` (180 × 180, bez priehľadnosti).
 - Ikony generuje `scripts/make-icons.mjs` bez závislostí (vlastný zápis PNG cez `node:zlib`,
-  kreslenie výpočtom, vyhladené hrany). Motív: zaoblený štvorec v akcentovej farbe a biely
-  znak eura. Pri maskovateľnej ikone je farba až po okraj a znak je v strednej bezpečnej
+  kreslenie výpočtom, vyhladené hrany). Motív: zaoblený štvorec vo farbe značky (od A8 sýta
+  zelená, časť 14) a biely znak eura. Pri maskovateľnej ikone je farba až po okraj a znak je v strednej bezpečnej
   zóne (80 % šírky). Vygenerované PNG sú v repozitári; build ich negeneruje.
 - `index.html`: odkaz na manifest, `apple-touch-icon`, jedna značka `theme-color` (od A7, 13.5),
   `apple-mobile-web-app-capable`, `mobile-web-app-capable`, `apple-mobile-web-app-title`.
@@ -1408,7 +1409,7 @@ Aby stránka pri štarte neblikla v zlej téme, je v `index.html` v `<head>` **p
 - `public/manifest.webmanifest`: `background_color` aj `theme_color` sú `#000000`.
   Manifest je jeden pre obe témy a farbu z CSS čítať nevie. Čierna úvodná obrazovka
   v noci neoslní, svetlá by oslnila.
-- Ikona appky sa v tomto kroku nemení.
+- Ikona appky sa v tomto kroku nemení (mení ju až krok A8, časť 14).
 
 ### 13.6 Čo sa v A7 nerobí
 
@@ -1417,3 +1418,34 @@ Aby stránka pri štarte neblikla v zlej téme, je v `index.html` v `<head>` **p
 - Žiadny prepínač v hlavičke.
 - Žiadna synchronizácia témy medzi kartami.
 - Žiadne zmeny rozloženia okrem tých, ktoré vyplývajú z 13.1 (tiene → čiary, plné tlačidlá).
+
+---
+
+## 14. Krok A8 — zelená ikona a favicon
+
+Fox: znak eura ostáva taký, aký je. Podklad už nie je oranžový, ale sýta zelená z tmavej témy.
+Tá zelená je farba značky. Ikona platí aj pre záložku prehliadača (favicon) a pre pridanie
+na plochu.
+
+1. `scripts/make-icons.mjs`: farba podkladu je `#19cc19`. Je to tá istá hodnota ako `--accent`
+   tmavej témy v `src/app/style.css` (13.1). V skripte je ako konštanta s krátkym komentárom,
+   odkiaľ je. Znak eura ostáva biely (`#ffffff`). Tvar znaku, zaoblenie ani bezpečná zóna
+   sa nemenia.
+2. Pribudne `public/icons/favicon-32.png`: 32 × 32, rovnaký motív ako `icon-192.png`
+   (zaoblený štvorec, priehľadné rohy).
+3. Všetkých päť PNG vygeneruje ten istý skript (`node scripts/make-icons.mjs`). Rozmery a typy
+   doterajších štyroch sa nemenia: `icon-192.png` a `icon-512.png` so zaoblením a priehľadnosťou,
+   `icon-maskable-512.png` a `apple-touch-icon.png` (180 × 180) s farbou až po okraj a bez
+   priehľadnosti.
+4. `index.html`, pred odkazom `apple-touch-icon`, presne tieto dva riadky:
+
+   ```html
+   <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+   ```
+
+5. `public/manifest.webmanifest` sa nemení. Service worker si `favicon-32.png` pridá do
+   zoznamu sám, lebo berie všetky súbory z `dist/`.
+
+Kontrola v testoch: farba podkladu každej ikony sa rovná hodnote `--accent` tmavej témy
+v `style.css` (číta sa z PNG, nie zo skriptu), aby sa farba značky a ikona nerozišli.
